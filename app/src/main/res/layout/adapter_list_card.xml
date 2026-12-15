@@ -14,14 +14,16 @@
     android:paddingEnd="6dp"
     tools:ignore="RtlSymmetry">
 
-    <!-- Sunshine Music: multi-select for "add these songs to a playlist".
-         GONE by default, so the normal song row is unchanged and the cover keeps its position:
-         a gone ConstraintLayout child collapses and the cover is constrained to the parent
-         start, not to this. Shown only while the playlist screen is selecting. -->
+    <!-- Sunshine Music: multi-select for playlist batch actions. GONE by default, so the
+         normal song row is unchanged; the cover starts after this when it is visible and falls
+         back to the old inset when it is gone. Taps on the box go to the row so the adapter's
+         selection set stays the single source of truth. -->
     <com.google.android.material.checkbox.MaterialCheckBox
         android:id="@+id/selection_checkbox"
-        android:layout_width="wrap_content"
-        android:layout_height="wrap_content"
+        android:layout_width="48dp"
+        android:layout_height="48dp"
+        android:clickable="false"
+        android:focusable="false"
         android:visibility="gone"
         app:layout_constraintBottom_toBottomOf="parent"
         app:layout_constraintStart_toStartOf="parent"
@@ -33,11 +35,12 @@
         android:layout_width="50dp"
         android:layout_height="50dp"
         android:layout_gravity="center_vertical"
-        android:layout_marginStart="18dp"
+        android:layout_marginStart="8dp"
         app:cardCornerRadius="@dimen/list_round_corner_size"
         app:layout_constraintBottom_toBottomOf="parent"
-        app:layout_constraintStart_toStartOf="parent"
-        app:layout_constraintTop_toTopOf="parent">
+        app:layout_constraintStart_toEndOf="@id/selection_checkbox"
+        app:layout_constraintTop_toTopOf="parent"
+        app:layout_goneMarginStart="18dp">
 
         <ImageView
             android:id="@+id/cover"

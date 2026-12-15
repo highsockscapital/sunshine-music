@@ -58,7 +58,6 @@ import uk.akane.libphonograph.dynamicitem.Favorite
 import uk.akane.libphonograph.dynamicitem.RecentlyAdded
 import uk.akane.libphonograph.items.Playlist
 import uk.akane.libphonograph.manipulator.ItemManipulator
-import uk.akane.libphonograph.manipulator.PlaylistSerializer
 import uk.akane.libphonograph.toUriCompat
 import java.io.File
 
@@ -95,7 +94,6 @@ class PlaylistAdapter(
     }
 
     override val defaultCover = R.drawable.ic_default_cover_playlist
-    private val ioScope = CoroutineScope(Dispatchers.IO)
 
     override fun virtualTitleOf(item: Playlist): String {
         return when (item) {
@@ -308,34 +306,13 @@ class PlaylistAdapter(
             holder.createPlaylist.setOnClickListener { _ ->
                 playlistNameDialog(context, R.string.create_playlist, "",
                     { ItemManipulator.getDefaultPlaylistFile(it) }) { path ->
-                    ioScope.launch {
-                        try {
-                            val uri = ItemManipulator.createPlaylist(context, path)
-                            ItemManipulator.setPlaylistContent(context, uri,
-                                PlaylistSerializer.Playlist.create(), true)
-                            withContext(Dispatchers.Main) {
-                                // Sunshine Music: creating a playlist is the moment the user
-                                // already has songs in mind, so go straight to the picker
-                                // instead of dropping them on an empty playlist with no way
-                                // to fill it. Backing out of the picker just leaves the new
-                                // (empty) playlist behind, which is what creation did before.
-                                mainActivity.startFragment(AddSongsFragment()) {
-                                    putString("Uri", uri.toString())
-                                    putString("Title", path.nameWithoutExtension)
-                                }
-                            }
-                        } catch (e: Exception) {
-                            Log.e("PlaylistAdapter", Log.getThrowableString(e)!!)
-                            withContext(Dispatchers.Main) {
-                                Toast.makeText(
-                                    context, context.getString(
-                                        R.string.create_failed_playlist,
-                                        e.javaClass.name + ": " + e.message
-                                    ),
-                                    Toast.LENGTH_LONG
-                                ).show()
-                            }
-                        }
+                    // Sunshine Music: go straight to the song picker, but create the playlist
+                    // only when the picker is confirmed. Backing out then leaves nothing
+                    // behind instead of an empty playlist, and a confirmed pick uses the same
+                    // create-with-songs path as adding from a song's menu.
+                    mainActivity.startFragment(AddSongsFragment()) {
+                        putString("Name", path.absolutePath)
+                        putString("Title", path.nameWithoutExtension)
                     }
                 }
             }
@@ -356,8 +333,10 @@ class PlaylistAdapter(
             title: Int,
             initialValue: String,
             nameToFile: (String) -> File,
+            onCancel: (() -> Unit)? = null,
             then: (File) -> Unit
         ) {
+            var submitted = false
             val d = MaterialAlertDialogBuilder(context)
                 .setTitle(title)
                 .setView(R.layout.dialog_new_playlist)
@@ -367,10 +346,15 @@ class PlaylistAdapter(
                         R.id.editText
                     ) as TextInputEditText
                     val name = et.editableText.toString()
+                    if (name.isBlank()) return@setPositiveButton
+                    submitted = true
                     then(nameToFile(name))
                 }
                 .setNegativeButton(android.R.string.cancel) { _, _ -> }
                 .show()
+            d.setOnDismissListener {
+                if (!submitted) onCancel?.invoke()
+            }
             val et = DialogCompat.requireViewById(d, R.id.editText) as TextInputEditText
             val b = d.getButton(DialogInterface.BUTTON_POSITIVE)
             val inL = DialogCompat.requireViewById(d, R.id.inputLayout) as TextInputLayout
@@ -389,13 +373,14 @@ class PlaylistAdapter(
                 val hasForbidden =
                     tmp.any { it in "/\\:*?\"<>|" || it.code <= 0x1F || it.code == 0x7F }
                 job?.cancel()
+                job = null
                 if (hasForbidden) {
                     inL.error = context.getString(R.string.forbidden_symbol_error)
                 } else {
                     inL.error = null
                 }
                 b.isEnabled = false
-                if (!hasForbidden) {
+                if (!hasForbidden && tmp.isNotBlank()) {
                     lateinit var myJob: Job
                     myJob = CoroutineScope(Dispatchers.Default).launch {
                         val exists = nameToFile(tmp).exists()

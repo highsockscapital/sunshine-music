@@ -30,7 +30,6 @@ import com.google.android.material.appbar.CollapsingToolbarLayout
 import com.google.android.material.appbar.MaterialToolbar
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.SharingStarted.Companion.WhileSubscribed
 import kotlinx.coroutines.flow.map
@@ -47,7 +46,6 @@ import org.akanework.gramophone.ui.adapters.SongAdapter
 import org.akanework.gramophone.ui.adapters.Sorter
 import uk.akane.libphonograph.dynamicitem.Favorite
 import uk.akane.libphonograph.dynamicitem.RecentlyAdded
-import uk.akane.libphonograph.manipulator.PlaylistSerializer.Entry
 
 /**
  * GeneralSubFragment:
@@ -61,8 +59,6 @@ class GeneralSubFragment : BaseFragment(true) {
     companion object {
         private const val TAG = "GeneralSubFragment"
     }
-
-    private var songListJob: Job? = null
 
     override fun onCreateView(
         inflater: LayoutInflater,
@@ -147,15 +143,14 @@ class GeneralSubFragment : BaseFragment(true) {
                 }
                 itemList = item.map { it?.songList }
                 rawOrderExposed = Sorter.Type.NaturalOrder
-                // Sunshine Music: batch add lives on the playlist screen only, and is wired up
-                // after the adapter exists. See setUpPlaylistBatchAdd.
+                // Sunshine Music: the playlist actions live on the playlist screen only, and
+                // are wired up after the adapter exists. See setUpPlaylistMenu.
                 //
                 // An exclusion list, not `clazz == Playlist::class.java.name`. An exact
-                // class-name match silently switched the whole feature off on the ACTION_VIEW
-                // deep-link path, which opens this screen without a Class argument at all, and
-                // it would break again for any future Playlist subclass. Only the two synthetic
-                // playlists are excluded, and batch-adding out of Favourites is meaningful
-                // anyway, so nothing is lost by allowing it.
+                // class-name match silently switched the menu off on the ACTION_VIEW deep-link
+                // path, which opens this screen without a Class argument at all, and it would
+                // break again for any future Playlist subclass. Only the two synthetic
+                // playlists are excluded because they are not editable playlists.
                 isPlainPlaylist = clazz != Favorite::class.java.name &&
                     clazz != RecentlyAdded::class.java.name
             }
@@ -191,9 +186,7 @@ class GeneralSubFragment : BaseFragment(true) {
         recyclerView.fastScroll(songAdapter, songAdapter.itemHeightHelper)
 
         if (isPlainPlaylist) {
-            setUpPlaylistBatchAdd(
-                songAdapter, topAppBar, collapsingToolbarLayout, id, itemList
-            )
+            setUpPlaylistMenu(topAppBar, collapsingToolbarLayout, id)
         }
 
         topAppBar.setNavigationOnClickListener {
@@ -204,69 +197,17 @@ class GeneralSubFragment : BaseFragment(true) {
     }
 
     /**
-     * Sunshine Music: mark songs in this playlist and add them somewhere else in one go.
-     *
-     * Order is: choose the destination first, then mark. That is not a preference, it is what
-     * makes the duplicate guard possible. Once the destination is known, the songs it already
-     * holds are shown ticked and cannot be unticked, so a second run against the same playlist
-     * cannot add anything twice and the user can see what is already there without guessing.
-     * Choosing the destination last would leave the screen with no way to tell which songs are
-     * already in there.
-     *
-     * The marked count goes in the collapsing toolbar subtitle rather than into the action title,
-     * because the action has to keep saying "Add to playlist" to stay unambiguous, and the title
-     * is already bound to the playlist name by the title flow.
-     *
-     * The action is hidden entirely for an empty playlist: there is nothing to mark, and a
-     * button that leads to an empty list is worse than no button.
-     */
-    /**
      * The toolbar is passed in rather than looked up. This runs from onCreateView, and the
      * fragment's view is not published until onCreateView returns, so requireView() throws
      * "did not return a View from onCreateView()" right here. onCreateView already holds the
      * real, inflated toolbar, so there is no reason to go back through the fragment for it.
      */
-    private fun setUpPlaylistBatchAdd(
-        adapter: SongAdapter,
+    private fun setUpPlaylistMenu(
         topAppBar: MaterialToolbar,
         collapsingToolbarLayout: CollapsingToolbarLayout,
-        playlistId: Long?,
-        songList: Flow<List<MediaItem>?>
+        playlistId: Long?
     ) {
         topAppBar.inflateMenu(R.menu.playlist_subfragment_menu)
-        val menu = topAppBar.menu
-        val addItem = menu.findItem(R.id.add_to_playlist)
-        var destination: MainActivity.PlaylistDestination? = null
-
-        fun render(count: Int) {
-            val selecting = adapter.isSelecting()
-            addItem?.isEnabled = count > 0
-            menu.findItem(R.id.edit)?.isVisible = !selecting
-            menu.findItem(R.id.cancel_selection)?.isVisible = selecting
-            // Filling this playlist is a separate task from copying songs out of it; leaving
-            // both entries up while a selection is in progress invites mixing them up.
-            menu.findItem(R.id.add_songs)?.isVisible = !selecting
-            collapsingToolbarLayout.subtitle = when {
-                !selecting -> null
-                count > 0 -> resources.getQuantityString(R.plurals.songs_selected, count, count)
-                // Marking has started but nothing is marked yet. Silence here left the screen
-                // looking unchanged, which is most of why the flow read as meaningless.
-                else -> getString(R.string.select_songs_hint)
-            }
-        }
-
-        adapter.onSelectionChanged = { count -> render(count) }
-
-        // Hide the action until there is at least one song to mark. Collects the same flow the
-        // adapter does, which is a shared flow with a replay cache, so this does not re-query.
-        songListJob = lifecycleScope.launch {
-            songList.collect { songs ->
-                if (!adapter.isSelecting()) {
-                    addItem?.isVisible = !songs.isNullOrEmpty()
-                }
-            }
-        }
-
         topAppBar.setOnMenuItemClickListener { item ->
             when (item.itemId) {
                 R.id.edit -> {
@@ -295,58 +236,8 @@ class GeneralSubFragment : BaseFragment(true) {
                     true
                 }
 
-                R.id.add_to_playlist -> {
-                    val picked = destination
-                    if (picked != null && adapter.isSelecting()) {
-                        val chosen = adapter.getSelectedItems()
-                        if (chosen.isNotEmpty()) {
-                            mainActivity.addToPlaylist(
-                                picked.uri, picked.name, entriesOf(chosen)
-                            )
-                        }
-                        adapter.endSelection()
-                    } else {
-                        // Step one: destination.
-                        mainActivity.pickPlaylistDialog(playlistId) { chosen ->
-                            if (chosen == null) return@pickPlaylistDialog
-                            destination = chosen
-                            // chosen.songList is a plain, already-materialised List<MediaItem>:
-                            // Playlist.toPlaylist builds every playlist the chooser hands over
-                            // through the public constructor, with its songs in place. So there is
-                            // nothing to await here, no coroutine, and no flow.
-                            //
-                            // Two earlier versions of this line were wrong. "first() ?: emptyList()"
-                            // and then "first().orEmpty()" both treated songList as a Flow, when
-                            // it is a plain property, so first() was resolving to List.first() and
-                            // handing back a single MediaItem. Read the declaration, not the name.
-                            // chosen.existingSongs is empty for a playlist created from inside the chooser, so
-                            // nothing is pre-ticked and every song is addable.
-                            adapter.beginSelection(chosen.existingSongs)
-                        }
-                    }
-                    true
-                }
-
-                R.id.cancel_selection -> {
-                    destination = null
-                    adapter.endSelection()
-                    true
-                }
-
                 else -> false
             }
         }
     }
-
-    override fun onDestroyView() {
-        // That collector closes over the toolbar and the adapter, both of which come from the
-        // view being torn down. The fragment itself can outlive its view, for instance on the back
-        // stack, and the fragment scope would keep the collector running against dead views.
-        songListJob?.cancel()
-        songListJob = null
-        super.onDestroyView()
-    }
-
-    private fun entriesOf(items: List<MediaItem>): List<Entry> =
-        items.mapNotNull { Entry.ofMediaItem(it) }
 }

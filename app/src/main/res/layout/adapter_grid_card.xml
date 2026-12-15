@@ -99,4 +99,17 @@
         app:layout_constraintTop_toTopOf="@id/linearLayout"
         app:tint="?attr/colorOnSurface" />
 
+    <!-- Sunshine Music: multi-select for playlist batch actions. Declared last so it draws above
+         the cover; overlaid there so the grid's fixed card size does not reflow while selecting. -->
+    <com.google.android.material.checkbox.MaterialCheckBox
+        android:id="@+id/selection_checkbox"
+        android:layout_width="48dp"
+        android:layout_height="48dp"
+        android:layout_margin="4dp"
+        android:clickable="false"
+        android:focusable="false"
+        android:visibility="gone"
+        app:layout_constraintStart_toStartOf="parent"
+        app:layout_constraintTop_toTopOf="parent" />
+
 </androidx.constraintlayout.widget.ConstraintLayout>

@@ -1074,20 +1074,11 @@
     <string name="add_to_playlist">Add to playlist</string>
     <!-- Sunshine Music: shown in the collapsing toolbar once marking has started but nothing is marked yet, so the screen is not silently waiting for a tap. -->
     <string name="select_songs_hint">Tap songs to select</string>
-    <!-- Sunshine Music: the batch action lives inside a playlist, so "Add to playlist" reads as
-         the question the user is already standing inside of. The action really means "copy these
-         songs into some other playlist". -->
-    <string name="add_songs_to_another_playlist">Add songs to another playlist</string>
     <!-- Sunshine Music: menu entry inside a playlist that opens the picker for filling this same
          playlist. The counterpart of "Add songs to another playlist". -->
     <string name="add_songs_to_this_playlist">Add songs to this playlist</string>
     <!-- Sunshine Music: confirm action on the song picker that fills a playlist. -->
     <string name="add_songs">Add songs</string>
-    <!-- Sunshine Music: destination step. States the direction rather than just "choose playlist". -->
-    <string name="add_to_playlist_choose_destination">Add these songs to</string>
-    <!-- Sunshine Music: explains the one genuinely surprising thing, which is that the playlist
-         being viewed is absent from the list. Without this it looks like the app forgot it. -->
-    <string name="add_to_playlist_destination_hint">The playlist you are viewing is not listed. Songs are copied into the one you pick.</string>
     <!-- Sunshine Music: count of songs marked for a batch add, shown under the playlist title
          while selecting. -->
     <plurals name="songs_selected">
@@ -1278,7 +1269,7 @@
     <string name="playlist_empty">Playlist is empty</string>
     <!-- Dialog text when user opens playlist editor but playlist is empty, because playlist editor
     isn't used to add new songs but only to move or delete them. Hint user at proper way. -->
-    <string name="playlist_empty_msg">Add some songs by clicking on \"Add to playlist\" in the three-dot menu of a song.</string>
+    <string name="playlist_empty_msg">Use the playlist menu to add songs to this playlist, or add a song from its three-dot menu.</string>
     <!-- In system settings of old Android versions, you can check Gramophone in the list of apps
     supporting local search. This string explains what can be searched when doing so -->
     <string name="search_desc">Artists, albums and tracks</string>

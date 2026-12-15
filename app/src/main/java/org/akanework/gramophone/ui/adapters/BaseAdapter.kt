@@ -424,6 +424,7 @@ abstract class BaseAdapter<T : Any>(
             holder.trackCount!!.text = trackCountOf(item)
             if (hasMenu) {
                 holder.itemView.setOnLongClickListener {
+                    if (selectionMode) return@setOnLongClickListener true
                     val popupMenu = PopupMenu(it.context, it)
                     onMenu(item, popupMenu)
                     popupMenu.show()
@@ -463,7 +464,9 @@ abstract class BaseAdapter<T : Any>(
             }
         }
         if (hasMenu) {
+            holder.moreButton?.visibility = if (selectionMode) View.GONE else View.VISIBLE
             holder.moreButton?.setOnClickListener {
+                if (selectionMode) return@setOnClickListener
                 val popupMenu = PopupMenu(it.context, it)
                 onMenu(item, popupMenu)
                 popupMenu.show()

@@ -36,6 +36,7 @@ import org.akanework.gramophone.logic.ui.MyRecyclerView
 import org.akanework.gramophone.ui.adapters.SongAdapter
 import org.akanework.gramophone.ui.adapters.Sorter
 import uk.akane.libphonograph.manipulator.PlaylistSerializer.Entry
+import java.io.File
 
 /**
  * Sunshine Music: fill a playlist with songs, rather than sending songs out to one.
@@ -50,6 +51,10 @@ import uk.akane.libphonograph.manipulator.PlaylistSerializer.Entry
  * and listen task the rest of the app already does, and the row checkbox pattern is the one the
  * playlist screen already uses. Songs the target playlist already holds start ticked and cannot
  * be unticked, so a second visit cannot add the same song twice by accident.
+ *
+ * It also serves the create-playlist flow. There the playlist has not been created yet: the
+ * fragment receives a destination file "Name" and only calls mainActivity.addToPlaylist with it
+ * on confirm, so backing out does not leave an empty playlist behind.
  */
 class AddSongsFragment : BaseFragment(false) {
 
@@ -67,8 +72,9 @@ class AddSongsFragment : BaseFragment(false) {
         appBarLayout.enableEdgeToEdgePaddingListener()
 
         val bundle = requireArguments()
-        val uri = Uri.parse(bundle.getString("Uri")!!)
-        val title = bundle.getString("Title")
+        val uri = bundle.getString("Uri")?.let(Uri::parse)
+        val name = bundle.getString("Name")?.let(::File)
+        val title = bundle.getString("Title") ?: name?.nameWithoutExtension
         val playlistId = bundle.getString("Id")?.toLongOrNull()
 
         val adapter = SongAdapter(
@@ -131,9 +137,12 @@ class AddSongsFragment : BaseFragment(false) {
                 R.id.confirm_add_songs -> {
                     val chosen = adapter.getSelectedItems()
                     if (chosen.isNotEmpty()) {
-                        mainActivity.addToPlaylist(
-                            uri, null, chosen.mapNotNull { Entry.ofMediaItem(it) }
-                        )
+                        val entries = chosen.mapNotNull { Entry.ofMediaItem(it) }
+                        if (uri != null) {
+                            mainActivity.addToPlaylist(uri, null, entries)
+                        } else if (name != null) {
+                            mainActivity.addToPlaylist(null, name, entries)
+                        }
                     }
                     requireActivity().supportFragmentManager.popBackStack()
                     true
